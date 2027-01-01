@@ -18,4 +18,4 @@ seedcrc          : 0xe9f5\
 [0]crcfinal      : 0x4983\
 Correct operation validated. See README.md for run and reporting rules.\
 CoreMark 1.0 : 70.609003 / IAR EWARM 9070001 -Ohs --no_size_constraints -DPERFORMANCE_RUN=1 -DITERATIONS=2000 -D__MSPM0L1306__ / STATIC\
-CoreMark finished.\
+CoreMark finished.
