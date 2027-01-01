@@ -1,0 +1,31 @@
+/**
+ * MSPM0L1306 CoreMark board configuration.
+ *
+ * CPU runs at 32 MHz directly from the internal SYSOSC (no PLL on the
+ * MSPM0L130x). PA10/PA11 are UART1 TX/RX on this device, so UART1 is used
+ * (MFCLK, 115200 baud).
+ */
+// @cliArgs --device "MSPM0L130X" --package "VQFN-32(RHB)" --part "Default"
+
+const Board  = scripting.addModule("/ti/driverlib/Board");
+const SYSCTL = scripting.addModule("/ti/driverlib/SYSCTL");
+const UART   = scripting.addModule("/ti/driverlib/UART", {}, false);
+const UART1  = UART.addInstance();
+
+const mfclkGate               = system.clockTree["MFCLKGATE"];
+mfclkGate.enable              = true;
+
+UART1.$name                    = "UART_1";
+UART1.uartClkSrc               = "MFCLK";
+UART1.targetBaudRate           = 115200;
+UART1.peripheral.$assign       = "UART1";
+UART1.peripheral.rxPin.$assign = "PA11";
+UART1.peripheral.txPin.$assign = "PA10";
+
+SYSCTL.MCLKSource             = "SYSOSC";
+SYSCTL.clockTreeEn            = true;
+SYSCTL.validateClkStatus      = true;
+
+Board.peripheral.$suggestSolution          = "DEBUGSS";
+Board.peripheral.swclkPin.$suggestSolution = "PA20";
+Board.peripheral.swdioPin.$suggestSolution = "PA19";

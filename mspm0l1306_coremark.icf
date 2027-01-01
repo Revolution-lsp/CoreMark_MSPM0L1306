@@ -1,0 +1,74 @@
+/*****************************************************************************
+
+  mspm0l1306_coremark.icf
+
+  IAR ILINK linker configuration for the MSPM0L1306 CoreMark benchmark.
+
+  Memory layout:
+
+    Flash  0x0000_0000 - 0x0000_FFF7 ( 64 KB, top 8 bytes reserved as in
+           the IAR device default)
+    SRAM   0x2000_0000 - 0x2000_0FFF (  4 KB)
+
+  The MSPM0L1306 only has 4 KB of SRAM, which is not enough to hold the
+  CoreMark 2 KB data block plus stack *and* the benchmark code, so - unlike
+  the MSPM0G3507 project - all code runs from flash (with the instruction
+  cache / prefetch / literal cache enabled in main.c).  All read/write data,
+  the 2 KB CoreMark static block and the stack still live in SRAM.
+
+  SRAM budget (see the link map for the exact numbers):
+    2 KB  CoreMark static data block (static_memblk)
+    + a few bytes of port state and DLIB data
+    + 1.5 KB CSTACK
+    + 0.25 KB HEAP
+    = ~3.9 KB of 4 KB
+
+*****************************************************************************/
+
+/*-Specials-*/
+define symbol __ICFEDIT_intvec_start__ = 0x00000000;
+
+/*-Memory Regions-*/
+define symbol __ICFEDIT_region_ROM_start__ = 0x00000000;
+define symbol __ICFEDIT_region_ROM_end__   = 0x0000FFF7;
+define symbol __ICFEDIT_region_RAM_start__ = 0x20000000;
+define symbol __ICFEDIT_region_RAM_end__   = 0x20000FFF;
+define symbol __ICFEDIT_region_NON_MAIN_BCR_start__ = 0x41C00000;
+define symbol __ICFEDIT_region_NON_MAIN_BCR_end__   = 0x41C0007F;
+define symbol __ICFEDIT_region_NON_MAIN_BSL_start__ = 0x41C00100;
+define symbol __ICFEDIT_region_NON_MAIN_BSL_end__   = 0x41C0017F;
+
+/*-Sizes-*/
+define symbol __ICFEDIT_size_cstack__ = 0x700;
+define symbol __ICFEDIT_size_heap__   = 0x80;
+
+define memory mem with size = 4G;
+
+define region ROM_region = mem:[from __ICFEDIT_region_ROM_start__ to __ICFEDIT_region_ROM_end__];
+define region RAM_region = mem:[from __ICFEDIT_region_RAM_start__ to __ICFEDIT_region_RAM_end__];
+define region NON_MAIN_BCR_region = mem:[from __ICFEDIT_region_NON_MAIN_BCR_start__ to __ICFEDIT_region_NON_MAIN_BCR_end__];
+define region NON_MAIN_BSL_region = mem:[from __ICFEDIT_region_NON_MAIN_BSL_start__ to __ICFEDIT_region_NON_MAIN_BSL_end__];
+
+define block CSTACK with alignment = 8, size = __ICFEDIT_size_cstack__ { };
+define block HEAP   with alignment = 8, size = __ICFEDIT_size_heap__   { };
+
+/*-Initialization-*/
+
+/* Initialized data is copied from flash to SRAM by the cstartup code. */
+initialize by copy { readwrite };
+
+do not initialize { section .noinit };
+
+/*-Placement-*/
+
+/* Interrupt vector table must be at address 0x00000000. */
+place at address mem:__ICFEDIT_intvec_start__ { readonly section .intvec };
+
+/* All code and read-only data stay in flash. */
+place in ROM_region { readonly };
+
+/* Data, stack and heap live in SRAM. */
+place in RAM_region { readwrite, block CSTACK, block HEAP };
+
+place in NON_MAIN_BCR_region { section .BCRConfig };
+place in NON_MAIN_BSL_region { section .BSLConfig };

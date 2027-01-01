@@ -1,0 +1,143 @@
+/*****************************************************************************
+
+  mspm0l1306_coremark_sram.icf   (configuration: SRAM)
+
+  MSPM0L1306 CoreMark benchmark - hottest functions executed from SRAM.
+
+  The MSPM0L1306 has only 4 KB of SRAM and the timed CoreMark code is about
+  9.6 KB, so only a subset of the code can be moved into SRAM.  This
+  configuration moves the *hot* part of the timed loop instead of a whole
+  object file.
+
+  Which functions are actually hot in CoreMark?
+
+    core_main's iterate() loop calls core_bench_list() twice per iteration.
+    core_bench_list() (with core_list_find / core_list_reverse /
+    core_list_mergesort / copy_info / core_list_remove inlined) walks and
+    sorts the list; the comparator cmp_complex() (with calc_func inlined) is
+    invoked for every merge decision and crc16() (with crcu8 inlined) is
+    invoked for every list node.  The matrix and state kernels are only
+    called from calc_func() when a list item has not been cached yet, i.e.
+    a handful of times per run - they are cold and stay in flash.
+    (kernels: core_bench_matrix 3564 B, core_bench_state 974 B)
+
+  To be able to place individual functions the SRAM configuration is
+  compiled with --function_sections (each function gets its own section
+  .text.<name>); the FLAGS_STR string printed on the UART reports it.
+
+  Functions placed in SRAM (load image kept in flash, copied by cstartup):
+
+    .text.core_bench_list      324 B   list benchmark body (find/reverse/
+                                       mergesort loops)
+    .text.core_list_mergesort  164 B   merge sort loop (when not inlined)
+    .text.core_list_find       130 B
+    .text.core_list_reverse     50 B
+    .text.copy_info             10 B
+    .text.core_list_remove      22 B
+    .text.core_list_undo_remove 16 B
+    .text.cmp_complex           26 B   comparator (called per merge decision)
+    .text.calc_func            142 B   cached kernel dispatch (state/matrix)
+    .text.cmp_idx               48 B   index comparator (second sort)
+    .text.crc16                 14 B   CRC called for every list node
+    .text.crcu8                128 B   bit-serial CRC core (inlined normally,
+                                       called by crc16 with --function_sections)
+    .text.crcu16                20 B
+    .text.crcu32                20 B
+
+  SRAM budget (4 KB):
+     0x2000'0000 ..        .data + .bss, incl. the 2 KB CoreMark data block
+     (followed by)        SRAM copy of the hot functions (+ RAM veneers for
+                           calls into flash)
+     CSTACK 0x340 (832 B) -- IAR stack usage analysis reports 676 B worst
+                           case (ee_printf path) + ~64 B interrupt frame
+     HEAP   0x40  ( 64 B)
+
+  NOTE: the selectors are qualified with the section name; without the
+  section qualifier ILINK would also match the generated "Initializer bytes"
+  section with the same object selector and place the load image in SRAM
+  instead of flash.
+
+*****************************************************************************/
+
+/*-Specials-*/
+define symbol __ICFEDIT_intvec_start__ = 0x00000000;
+
+/*-Memory Regions-*/
+define symbol __ICFEDIT_region_ROM_start__ = 0x00000000;
+define symbol __ICFEDIT_region_ROM_end__   = 0x0000FFF7;
+define symbol __ICFEDIT_region_RAM_start__ = 0x20000000;
+define symbol __ICFEDIT_region_RAM_end__   = 0x20000FFF;
+define symbol __ICFEDIT_region_NON_MAIN_BCR_start__ = 0x41C00000;
+define symbol __ICFEDIT_region_NON_MAIN_BCR_end__   = 0x41C0007F;
+define symbol __ICFEDIT_region_NON_MAIN_BSL_start__ = 0x41C00100;
+define symbol __ICFEDIT_region_NON_MAIN_BSL_end__   = 0x41C0017F;
+
+/*-Sizes-*/
+define symbol __ICFEDIT_size_cstack__ = 0x340;
+define symbol __ICFEDIT_size_heap__   = 0x40;
+
+define memory mem with size = 4G;
+
+define region ROM_region = mem:[from __ICFEDIT_region_ROM_start__ to __ICFEDIT_region_ROM_end__];
+define region RAM_region = mem:[from __ICFEDIT_region_RAM_start__ to __ICFEDIT_region_RAM_end__];
+define region NON_MAIN_BCR_region = mem:[from __ICFEDIT_region_NON_MAIN_BCR_start__ to __ICFEDIT_region_NON_MAIN_BCR_end__];
+define region NON_MAIN_BSL_region = mem:[from __ICFEDIT_region_NON_MAIN_BSL_start__ to __ICFEDIT_region_NON_MAIN_BSL_end__];
+
+define block CSTACK with alignment = 8, size = __ICFEDIT_size_cstack__ { };
+define block HEAP   with alignment = 8, size = __ICFEDIT_size_heap__   { };
+
+/*-Initialization-*/
+
+/* Read/write data is copied from flash to SRAM by the cstartup code. */
+initialize by copy { readwrite };
+
+/* Hot functions are stored in flash but executed from SRAM. */
+initialize by copy {
+    readonly code section .text.core_bench_list,
+    readonly code section .text.core_list_mergesort,
+    readonly code section .text.core_list_find,
+    readonly code section .text.core_list_reverse,
+    readonly code section .text.copy_info,
+    readonly code section .text.core_list_remove,
+    readonly code section .text.core_list_undo_remove,
+    readonly code section .text.cmp_complex,
+    readonly code section .text.calc_func,
+    readonly code section .text.cmp_idx,
+    readonly code section .text.crc16,
+    readonly code section .text.crcu8,
+    readonly code section .text.crcu16,
+    readonly code section .text.crcu32
+};
+
+do not initialize { section .noinit };
+
+/*-Placement-*/
+
+place at address mem:__ICFEDIT_intvec_start__ { readonly section .intvec };
+
+/* Hot CoreMark functions execute from SRAM. */
+place in RAM_region {
+    readonly code section .text.core_bench_list,
+    readonly code section .text.core_list_mergesort,
+    readonly code section .text.core_list_find,
+    readonly code section .text.core_list_reverse,
+    readonly code section .text.copy_info,
+    readonly code section .text.core_list_remove,
+    readonly code section .text.core_list_undo_remove,
+    readonly code section .text.cmp_complex,
+    readonly code section .text.calc_func,
+    readonly code section .text.cmp_idx,
+    readonly code section .text.crc16,
+    readonly code section .text.crcu8,
+    readonly code section .text.crcu16,
+    readonly code section .text.crcu32
+};
+
+/* Everything else that is read-only stays in flash. */
+place in ROM_region { readonly };
+
+/* Data, stack and heap live in SRAM. */
+place in RAM_region { readwrite, block CSTACK, block HEAP };
+
+place in NON_MAIN_BCR_region { section .BCRConfig };
+place in NON_MAIN_BSL_region { section .BSLConfig };
